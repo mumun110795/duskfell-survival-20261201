@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DUSKFELL — a survival game</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #0b0e08; height: 100%;
+    font-family: Georgia, 'Times New Roman', serif; color: #f0e8d8; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; }
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #top-left { position: absolute; top: 18px; left: 22px; text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+  #day-line { font-size: 25px; letter-spacing: 4px; font-weight: bold; }
+  #day-line .tod { font-size: 19px; color: #ffd98a; }
+  #objective { font-size: 14.5px; font-style: italic; opacity: .92; margin-top: 3px; max-width: 430px; }
+  #brand { position: absolute; top: 18px; right: 22px; font-size: 14px; letter-spacing: 5px; opacity: .85;
+    text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+  #meters { position: absolute; left: 22px; bottom: 20px; width: 218px; }
+  .meter { display: flex; align-items: center; gap: 8px; margin-top: 5px; font-size: 10.5px;
+    letter-spacing: 2px; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+  .meter .lab { width: 62px; text-align: right; opacity: .92; }
+  .meter .track { flex: 1; height: 7px; background: rgba(10,10,8,.55); border: 1px solid rgba(240,232,216,.35);
+    border-radius: 3px; overflow: hidden; }
+  .meter .fill { height: 100%; transition: width .25s; }
+  #m-health { background: linear-gradient(90deg, #a83c2e, #d95f43); }
+  #m-hunger { background: linear-gradient(90deg, #c07f2e, #e8a94e); }
+  #m-warmth { background: linear-gradient(90deg, #c65a28, #ef8a3c); }
+  #m-stamina { background: linear-gradient(90deg, #5d8a4a, #86b96a); }
+  .meter.low .fill { animation: pulse .7s infinite alternate; }
+  @keyframes pulse { from { filter: brightness(.7); } to { filter: brightness(1.5); } }
+  #inv-wrap { position: absolute; right: 22px; bottom: 20px; text-align: right; }
+  #inv { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; max-width: 460px; }
+  .chip { background: rgba(12,12,9,.62); border: 1px solid rgba(240,232,216,.28); border-radius: 6px;
+    padding: 5px 9px; font-size: 12.5px; }
+  .chip b { color: #ffd98a; font-size: 14px; }
+  #craft { margin-top: 7px; display: flex; gap: 6px; justify-content: flex-end; }
+  .craft { background: rgba(12,12,9,.5); border: 1px solid rgba(240,232,216,.2); border-radius: 6px;
+    padding: 4px 8px; font-size: 11.5px; opacity: .92; }
+  .craft .key, .key { display: inline-block; background: #f0e8d8; color: #191712; border-radius: 3px;
+    padding: 0 5px; font-weight: bold; font-size: 11px; margin-right: 3px; }
+  #prompt { position: absolute; left: 50%; bottom: 118px; transform: translateX(-50%); font-size: 15.5px;
+    text-shadow: 0 1px 6px rgba(0,0,0,.9); }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px;
+    transform: translate(-50%,-50%); opacity: .4; }
+  #crosshair:before, #crosshair:after { content: ''; position: absolute; background: rgba(245,240,225,.95);
+    box-shadow: 0 0 4px rgba(0,0,0,.8); }
+  #crosshair:before { left: 50%; top: 0; width: 1.6px; height: 100%; margin-left: -.8px; }
+  #crosshair:after { top: 50%; left: 0; height: 1.6px; width: 100%; margin-top: -.8px; }
+  #toast { position: absolute; left: 50%; top: 19%; transform: translateX(-50%); font-size: 19px;
+    letter-spacing: 1px; text-shadow: 0 1px 8px rgba(0,0,0,.9); opacity: 0; transition: opacity .3s; }
+  #hurt { position: fixed; inset: 0; pointer-events: none; z-index: 6; opacity: 0;
+    background: radial-gradient(ellipse at center, transparent 42%, rgba(160,20,10,.55) 100%); }
+  #hitmark { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%) rotate(45deg);
+    width: 15px; height: 15px; border: 2px solid rgba(255,220,150,.95); opacity: 0; z-index: 6; }
+  /* ---------- screens ---------- */
+  .screen { position: fixed; inset: 0; z-index: 10; display: none; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    background: linear-gradient(180deg, rgba(8,10,6,.18) 0%, rgba(8,10,6,.45) 78%, rgba(8,10,6,.72) 100%); }
+  .screen h1 { font-size: 74px; letter-spacing: 14px; margin: 0 0 4px 0; font-weight: normal;
+    color: #f5ecd9; text-shadow: 0 3px 22px rgba(0,0,0,.85), 0 0 64px rgba(255,150,60,.3); }
+  .screen .tag { font-style: italic; font-size: 17.5px; opacity: .94; text-shadow: 0 1px 8px rgba(0,0,0,.9); }
+  .screen button { pointer-events: auto; margin-top: 30px; font-family: inherit; font-size: 19px;
+    letter-spacing: 5px; padding: 13px 52px; color: #191712; background: linear-gradient(180deg, #f2d492, #dfa94f);
+    border: 1px solid #8a6a2c; border-radius: 4px; cursor: pointer; box-shadow: 0 4px 18px rgba(0,0,0,.6); }
+  .screen button:hover { filter: brightness(1.1); }
+  .screen .controls { margin-top: 26px; font-size: 13.5px; line-height: 1.75; opacity: .88;
+    text-shadow: 0 1px 6px rgba(0,0,0,.95); }
+  #death-screen { background: rgba(10,4,2,.55); }
+  #death-screen h1 { font-size: 52px; letter-spacing: 9px; }
+  #title-screen { display: flex; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud" style="visibility:hidden">
+  <div id="top-left">
+    <div id="day-line">DAY 1</div>
+    <div id="objective">Gather wood and stone — night comes fast in Duskfell</div>
+  </div>
+  <div id="brand">DUSKFELL</div>
+  <div id="meters">
+    <div class="meter"><span class="lab">HEALTH</span><div class="track"><div class="fill" id="m-health" style="width:100%"></div></div></div>
+    <div class="meter"><span class="lab">HUNGER</span><div class="track"><div class="fill" id="m-hunger" style="width:82%"></div></div></div>
+    <div class="meter"><span class="lab">WARMTH</span><div class="track"><div class="fill" id="m-warmth" style="width:88%"></div></div></div>
+    <div class="meter"><span class="lab">STAMINA</span><div class="track"><div class="fill" id="m-stamina" style="width:100%"></div></div></div>
+  </div>
+  <div id="inv-wrap">
+    <div id="inv"></div>
+    <div id="craft">
+      <span class="craft"><span class="key">1</span>Arrows ×3 · 1🪵 1🪨</span>
+      <span class="craft"><span class="key">2</span>Campfire · 3🪵 2🪨</span>
+      <span class="craft"><span class="key">3</span>Lean-to · 5🪵</span>
+      <span class="craft"><span class="key">Q</span>Eat food</span>
+    </div>
+  </div>
+  <div id="prompt"></div>
+  <div id="crosshair"></div>
+  <div id="hitmark"></div>
+  <div id="toast"></div>
+</div>
+<div id="hurt"></div>
+
+<div id="title-screen" class="screen">
+  <h1>DUSKFELL</h1>
+  <div class="tag">A survival in the hollow — hunt by day, hold the fire by night.</div>
+  <button id="play-btn">▶ &nbsp;PLAY</button>
+  <div class="controls">
+    WASD move · Mouse look · Hold <b>Left Mouse</b> to draw the bow, release to loose<br>
+    <b>E</b> gather / take / cook · <b>1 2 3</b> craft · <b>Q</b> eat · <b>Shift</b> sprint · <b>Esc</b> release mouse
+  </div>
+</div>
+
+<div id="death-screen" class="screen">
+  <h1>THE HOLLOW KEEPS YOU</h1>
+  <div class="tag">You survived <b id="death-days">1</b> day(s) in Duskfell.</div>
+  <button id="restart-btn">↻ &nbsp;TRY AGAIN</button>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
